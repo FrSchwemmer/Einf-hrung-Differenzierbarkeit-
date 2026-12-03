@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Differenzierbarkeit erleben</title>
+    
+    <!-- Tailwind CSS für das Design -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel (Übersetzt den JSX Code live im Browser) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+    
+    <!-- Hier wird die App hineingeladen -->
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo } = React;
+
+        // --- SVGs als Ersatz für die externen Icons ---
+        const IconActivity = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>;
+        const IconBookOpen = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path></svg>;
+        const IconEdit3 = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>;
+        const IconChevronDown = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>;
+        const IconChevronUp = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>;
+        const IconLightbulb = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="9" y1="18" x2="15" y2="18"></line><line x1="10" y1="22" x2="14" y2="22"></line><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.14.74.74 1.21 1.5 1.39 2.36"></path></svg>;
+        const IconCheckCircle = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>;
+
+        // --- Mathematische Funktionen für die Simulation ---
+        const mathFunctions = [
+          {
+            id: "blue",
+            name: "Graph 1 (Blau): Sprungstelle",
+            formula: "f(x) = 0.125x³ (x ≤ 2), x² - 2x + 2 (x > 2)",
+            fn: (x) => x <= 2 ? 0.125 * Math.pow(x, 3) : x * x - 2 * x + 2,
+            x0: 2,
+            discontinuities: [2],
+            bounds: { xMin: -3.5, xMax: 4.5, yMin: -3, yMax: 6, gridStepX: 1, gridStepY: 1 },
+            color: "#3b82f6",
+            desc: "Der blaue Graph aus dem Bild: Die Funktion macht bei x₀ = 2 einen Sprung (Unstetigkeit). Wenn h von rechts gegen 0 geht, wird die rote Sekante extrem steil (geht gegen Unendlich). Nicht stetig \u2192 nicht differenzierbar."
+          },
+          {
+            id: "green",
+            name: "Graph 2 (Grün): Verschobener Betrag",
+            formula: "f(x) = |x + 2|",
+            fn: (x) => Math.abs(x + 2),
+            x0: -2,
+            bounds: { xMin: -7, xMax: 3, yMin: -1, yMax: 6, gridStepX: 1, gridStepY: 1 },
+            color: "#22c55e",
+            desc: "Der grüne Graph aus dem Bild: Ein klassischer Knick an der Stelle x₀ = -2. Die linksseitige Steigung ist konstant -1, die rechtsseitige konstant +1. Die Grenzwerte sind unterschiedlich \u2192 nicht differenzierbar."
+          },
+          {
+            id: "orange",
+            name: "Graph 3 (Orange): Glatter Übergang",
+            formula: "f(x) = -4x² + 8x (x ≤ 1.5), 2x² - 10x + 13.5 (x > 1.5)",
+            fn: (x) => x <= 1.5 ? -4 * x * x + 8 * x : 2 * x * x - 10 * x + 13.5,
+            x0: 1.5,
+            bounds: { xMin: -1, xMax: 4, yMin: -2, yMax: 9, gridStepX: 0.5, gridStepY: 1 },
+            color: "#f97316",
+            desc: "Der orange Graph: Zwei Parabelstücke, die an der Stelle x₀ = 1.5 stetig und differenzierbar ineinander übergehen. Der links- und rechtsseitige Grenzwert der Steigung ist exakt -4. Es gibt keinen Knick \u2192 differenzierbar."
+          },
+          {
+            id: "parabel",
+            name: "Zum Vergleich: Glatte Parabel",
+            formula: "f(x) = 0.5x²",
+            fn: (x) => 0.5 * x * x,
+            x0: 1,
+            bounds: { xMin: -2.5, xMax: 4.5, yMin: -1, yMax: 5, gridStepX: 1, gridStepY: 1 },
+            color: "#1e293b",
+            desc: "Eine durchgehend 'glatte' Kurve. Wenn du dich der Stelle x₀ = 1 von links und rechts näherst, streben beide Sekanten gegen dieselbe Tangentensteigung (m = 1) \u2192 differenzierbar."
+          }
+        ];
+
+        // --- Übungsaufgaben ---
+        const exercises = [
+          {
+            id: 1,
+            title: "Aufgabe 1: Verschobener Betrag",
+            task: "Untersuche die Funktion f(x) = |x - 3| an der Stelle x₀ = 3 auf Differenzierbarkeit. Berechne dazu den links- und rechtsseitigen Grenzwert des Differenzenquotienten.",
+            tip: "Setze f(x) in den Differenzenquotienten ein: (f(3+h) - f(3)) / h. Bedenke, was der Betrag |h| macht, wenn h positiv bzw. negativ ist.",
+            solution: "Es gilt f(3) = 0. Der Differenzenquotient ist: ( |3+h - 3| - 0 ) / h = |h| / h.\n\nLinksseitiger Grenzwert (h < 0): |h| = -h, also (-h)/h = -1.\nRechtsseitiger Grenzwert (h > 0): |h| = h, also h/h = 1.\n\nDa -1 \u2260 1, ist die Funktion an der Stelle x₀ = 3 NICHT differenzierbar."
+          },
+          {
+            id: 2,
+            title: "Aufgabe 2: Eine stückweise Funktion",
+            task: "Gegeben ist die stückweise definierte Funktion g(x). Prüfe rechnerisch, ob g an der Stelle x₀ = 2 differenzierbar ist.\n\ng(x) = 0.5x² + 1 (für x \u2264 2)\ng(x) = 2x - 1 (für x > 2)",
+            tip: "1. Prüfe zuerst, ob die Funktion stetig ist (treffen sich beide Äste bei x=2?).\n2. Bilde die Ableitungen für beide Bereiche und setze jeweils x=2 ein (dies entspricht der Grenzwertbildung des Differenzenquotienten für den jeweiligen Ast).",
+            solution: "1. Stetigkeit (Funktionswerte bei x=2):\nLinks: 0.5*(2)² + 1 = 2 + 1 = 3\nRechts: 2*(2) - 1 = 4 - 1 = 3\nDie Funktion ist stetig (beide Äste treffen sich im Punkt (2|3)).\n\n2. Differenzierbarkeit (Grenzwerte der Steigung):\nAbleitung linksseitig für x<2: g'(x) = x \u2192 g'(2) = 2\nAbleitung rechtsseitig für x>2: g'(x) = 2 \u2192 g'(2) = 2\n\nDa der links- und rechtsseitige Grenzwert der Steigung übereinstimmen (beide sind 2), ist die Funktion an x₀ = 2 differenzierbar. Es gibt keinen Knick."
+          },
+          {
+            id: 3,
+            title: "Aufgabe 3: Parameterbestimmung",
+            task: "Bestimme den Parameter 'a' so, dass die Funktion h(x) an der Stelle x₀ = 1 differenzierbar ist.\n\nh(x) = ax² (für x < 1)\nh(x) = 4x - 2 (für x \u2265 1)",
+            tip: "Für die Differenzierbarkeit müssen zwei Bedingungen an der 'Nahtstelle' x₀ = 1 erfüllt sein:\n1. Stetigkeit: Die Funktionswerte müssen gleich sein.\n2. Gleiche Steigung: Die Ableitungswerte müssen gleich sein.",
+            solution: "1. Bedingung: Stetigkeit bei x=1\nh(1) von links: a * 1² = a\nh(1) von rechts: 4 * 1 - 2 = 2\nDaraus folgt direkt: a = 2.\n\n2. Bedingung (Kontrolle): Gleiche Steigung bei x=1\nAbleitung links: h'(x) = 2ax. Mit a=2 ist h'(x) = 4x. An der Stelle x=1 ist die Steigung 4.\nAbleitung rechts: h'(x) = 4. An der Stelle x=1 ist die Steigung 4.\n\nDie Steigungen stimmen überein. Der Parameter a muss also den Wert 2 haben."
+          }
+        ];
+
+        // --- Hilfskomponente für die Accordions in den Übungen ---
+        const ExerciseCard = ({ exercise }) => {
+          const [showTip, setShowTip] = useState(false);
+          const [showSolution, setShowSolution] = useState(false);
+
+          return (
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+              <h3 className="text-xl font-bold text-slate-800 mb-3">{exercise.title}</h3>
+              <p className="text-slate-700 whitespace-pre-wrap mb-6">{exercise.task}</p>
+              
+              <div className="space-y-3">
+                <div className="border border-amber-200 rounded-lg overflow-hidden">
+                  <button 
+                    onClick={() => setShowTip(!showTip)}
+                    className="w-full flex items-center justify-between p-3 bg-amber-50 text-amber-900 font-medium hover:bg-amber-100 transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <IconLightbulb />
+                      <span>Tipp anzeigen</span>
+                    </div>
+                    {showTip ? <IconChevronUp /> : <IconChevronDown />}
+                  </button>
+                  {showTip && (
+                    <div className="p-4 bg-amber-50/50 text-slate-700 border-t border-amber-200">
+                      {exercise.tip}
+                    </div>
+                  )}
+                </div>
+
+                <div className="border border-emerald-200 rounded-lg overflow-hidden">
+                  <button 
+                    onClick={() => setShowSolution(!showSolution)}
+                    className="w-full flex items-center justify-between p-3 bg-emerald-50 text-emerald-900 font-medium hover:bg-emerald-100 transition-colors"
+                  >
+                    <div className="flex items-center gap-2">
+                      <IconCheckCircle />
+                      <span>Lösung anzeigen</span>
+                    </div>
+                    {showSolution ? <IconChevronUp /> : <IconChevronDown />}
+                  </button>
+                  {showSolution && (
+                    <div className="p-4 bg-emerald-50/50 text-slate-700 border-t border-emerald-200 whitespace-pre-wrap">
+                      {exercise.solution}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        };
+
+        // --- HAUPTKOMPONENTE ---
+        function DifferentiabilityApp() {
+          const [activeTab, setActiveTab] = useState('simulation');
+          const [selectedFuncId, setSelectedFuncId] = useState("blue");
+          const [hLeft, setHLeft] = useState(-1.5);
+          const [hRight, setHRight] = useState(1.5);
+
+          const funcData = mathFunctions.find(f => f.id === selectedFuncId) || mathFunctions[0];
+
+          // SVG Dimensionen und Mapping-Funktionen
+          const viewBox = { w: 600, h: 400 };
+          const bounds = funcData.bounds;
+          
+          const mapX = (x) => ((x - bounds.xMin) / (bounds.xMax - bounds.xMin)) * viewBox.w;
+          const mapY = (y) => viewBox.h - ((y - bounds.yMin) / (bounds.yMax - bounds.yMin)) * viewBox.h;
+
+          // Graph generieren (Polygonzug)
+          const graphPath = useMemo(() => {
+            let path = "";
+            const step = 0.02;
+            for (let x = bounds.xMin; x <= bounds.xMax; x += step) {
+              const px = mapX(x);
+              const py = mapY(funcData.fn(x));
+              
+              let isDiscontinuous = false;
+              if (funcData.discontinuities) {
+                for(let d of funcData.discontinuities) {
+                  if (x - step < d && x >= d) isDiscontinuous = true;
+                }
+              }
+
+              if (x === bounds.xMin || isDiscontinuous) {
+                path += `M ${px} ${py} `;
+              } else {
+                path += `L ${px} ${py} `;
+              }
+            }
+            return path;
+          }, [funcData, bounds]);
+
+          // Berechnungen für Sekanten
+          const x0 = funcData.x0;
+          const y0 = funcData.fn(x0);
+          
+          const xL = x0 + parseFloat(hLeft);
+          const yL = funcData.fn(xL);
+          const mL = (yL - y0) / parseFloat(hLeft);
+
+          const xR = x0 + parseFloat(hRight);
+          const yR = funcData.fn(xR);
+          const mR = (yR - y0) / parseFloat(hRight);
+
+          // Linien für Sekanten berechnen (Quer über den Bildschirm)
+          const getLineEnds = (xPoint, yPoint, slope) => {
+            const yAtXMin = slope * (bounds.xMin - xPoint) + yPoint;
+            const yAtXMax = slope * (bounds.xMax - xPoint) + yPoint;
+            return {
+              x1: mapX(bounds.xMin), y1: mapY(yAtXMin),
+              x2: mapX(bounds.xMax), y2: mapY(yAtXMax)
+            };
+          };
+
+          const leftSecant = getLineEnds(x0, y0, mL);
+          const rightSecant = getLineEnds(x0, y0, mR);
+
+          return (
+            <div className="min-h-screen p-4 md:p-8">
+              <div className="max-w-5xl mx-auto">
+                
+                {/* Header */}
+                <header className="mb-8 text-center md:text-left">
+                  <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 mb-2">
+                    Differenzierbarkeit erleben
+                  </h1>
+                  <p className="text-lg text-slate-600">
+                    Mathematik Gymnasium 11. Klasse (Bayern) • Links- und rechtsseitiger Grenzwert
+                  </p>
+                </header>
+
+                {/* Tab Navigation */}
+                <div className="flex flex-wrap gap-2 mb-6 border-b border-slate-200 pb-2">
+                  <button 
+                    onClick={() => setActiveTab('simulation')}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${activeTab === 'simulation' ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+                  >
+                    <IconActivity /> Simulation
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('theorie')}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${activeTab === 'theorie' ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+                  >
+                    <IconBookOpen /> Theorie
+                  </button>
+                  <button 
+                    onClick={() => setActiveTab('aufgaben')}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors ${activeTab === 'aufgaben' ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-600 hover:bg-slate-100'}`}
+                  >
+                    <IconEdit3 /> Übungsaufgaben
+                  </button>
+                </div>
+
+                {/* --- TAB: SIMULATION --- */}
+                {activeTab === 'simulation' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in duration-300">
+                    
+                    {/* Linke Spalte: SVG Plot */}
+                    <div className="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+                      <div className="aspect-video w-full bg-slate-50 rounded-lg border border-slate-200 overflow-hidden relative">
+                        <svg viewBox={`0 0 ${viewBox.w} ${viewBox.h}`} className="w-full h-full stroke-current">
+                          {/* Grid / Koordinatensystem */}
+                          {(() => {
+                            const lines = [];
+                            // X-Grid
+                            const stepX = bounds.gridStepX;
+                            for(let x = Math.ceil(bounds.xMin / stepX) * stepX; x <= bounds.xMax; x += stepX) {
+                              lines.push(<line key={`vx-${x}`} x1={mapX(x)} y1={0} x2={mapX(x)} y2={viewBox.h} stroke="#e2e8f0" strokeWidth={Math.abs(x) < 0.01 ? "2" : "1"} />);
+                            }
+                            // Y-Grid
+                            const stepY = bounds.gridStepY;
+                            for(let y = Math.ceil(bounds.yMin / stepY) * stepY; y <= bounds.yMax; y += stepY) {
+                              lines.push(<line key={`vy-${y}`} x1={0} y1={mapY(y)} x2={viewBox.w} y2={mapY(y)} stroke="#e2e8f0" strokeWidth={Math.abs(y) < 0.01 ? "2" : "1"} />);
+                            }
+                            return lines;
+                          })()}
+                          
+                          {/* Achsen (hervorgehoben falls 0 im Bildbereich ist) */}
+                          {bounds.yMin <= 0 && bounds.yMax >= 0 && (
+                            <line x1={mapX(bounds.xMin)} y1={mapY(0)} x2={mapX(bounds.xMax)} y2={mapY(0)} stroke="#94a3b8" strokeWidth="2" />
+                          )}
+                          {bounds.xMin <= 0 && bounds.xMax >= 0 && (
+                            <line x1={mapX(0)} y1={mapY(bounds.yMin)} x2={mapX(0)} y2={mapY(bounds.yMax)} stroke="#94a3b8" strokeWidth="2" />
+                          )}
+
+                          {/* Funktionsgraph */}
+                          <path d={graphPath} fill="none" stroke={funcData.color} strokeWidth="3" />
+
+                          {/* Linke Sekante (Blau) */}
+                          <line x1={leftSecant.x1} y1={leftSecant.y1} x2={leftSecant.x2} y2={leftSecant.y2} stroke="#3b82f6" strokeWidth="2" strokeDasharray="5,5" />
+                          
+                          {/* Rechte Sekante (Rot) */}
+                          <line x1={rightSecant.x1} y1={rightSecant.y1} x2={rightSecant.x2} y2={rightSecant.y2} stroke="#ef4444" strokeWidth="2" strokeDasharray="5,5" />
+
+                          {/* Punkt P (x0, f(x0)) */}
+                          <circle cx={mapX(x0)} cy={mapY(y0)} r="5" fill="#1e293b" />
+                          
+                          {/* Punkt Q_L */}
+                          <circle cx={mapX(xL)} cy={mapY(yL)} r="5" fill="#3b82f6" />
+                          <text x={mapX(xL) - 15} y={mapY(yL) - 15} fill="#3b82f6" fontSize="14" fontWeight="bold">Q_L</text>
+
+                          {/* Punkt Q_R */}
+                          <circle cx={mapX(xR)} cy={mapY(yR)} r="5" fill="#ef4444" />
+                          <text x={mapX(xR) + 5} y={mapY(yR) - 15} fill="#ef4444" fontSize="14" fontWeight="bold">Q_R</text>
+
+                          {/* Label P */}
+                          <text x={mapX(x0) - 10} y={mapY(y0) + 20} fill="#1e293b" fontSize="14" fontWeight="bold">P</text>
+                        </svg>
+                      </div>
+                    </div>
+
+                    {/* Rechte Spalte: Steuerung */}
+                    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col gap-6">
+                      
+                      {/* Funktionsauswahl */}
+                      <div>
+                        <label className="block text-sm font-semibold text-slate-700 mb-2">Wähle eine Funktion:</label>
+                        <select 
+                          className="w-full bg-slate-50 border border-slate-300 text-slate-800 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 p-2.5 outline-none"
+                          value={selectedFuncId}
+                          onChange={(e) => {
+                            setSelectedFuncId(e.target.value);
+                            setHLeft(-1.5);
+                            setHRight(1.5);
+                          }}
+                        >
+                          {mathFunctions.map((f) => (
+                            <option key={f.id} value={f.id}>{f.name}</option>
+                          ))}
+                        </select>
+                        <p className="text-xs text-slate-500 mt-2 bg-slate-100 p-2 rounded">{funcData.desc}</p>
+                      </div>
+
+                      {/* Schieberegler Links */}
+                      <div className="p-4 bg-blue-50 border border-blue-100 rounded-lg">
+                        <div className="flex justify-between items-center mb-2">
+                          <label className="text-sm font-bold text-blue-900">Linker Abstand (h &lt; 0)</label>
+                          <span className="text-xs font-mono bg-blue-200 text-blue-900 px-2 py-1 rounded">h = {parseFloat(hLeft).toFixed(2)}</span>
+                        </div>
+                        <input 
+                          type="range" 
+                          min="-2.5" max="-0.01" step="0.01" 
+                          value={hLeft} 
+                          onChange={(e) => setHLeft(e.target.value)}
+                          className="w-full accent-blue-600"
+                        />
+                        <div className="mt-3 text-sm text-blue-800">
+                          Steigung m<sub>L</sub> = <span className="font-mono font-bold">{mL.toFixed(3)}</span>
+                        </div>
+                      </div>
+
+                      {/* Schieberegler Rechts */}
+                      <div className="p-4 bg-red-50 border border-red-100 rounded-lg">
+                        <div className="flex justify-between items-center mb-2">
+                          <label className="text-sm font-bold text-red-900">Rechter Abstand (h &gt; 0)</label>
+                          <span className="text-xs font-mono bg-red-200 text-red-900 px-2 py-1 rounded">h = {parseFloat(hRight).toFixed(2)}</span>
+                        </div>
+                        <input 
+                          type="range" 
+                          min="0.01" max="2.5" step="0.01" 
+                          value={hRight} 
+                          onChange={(e) => setHRight(e.target.value)}
+                          className="w-full accent-red-600"
+                        />
+                        <div className="mt-3 text-sm text-red-800">
+                          Steigung m<sub>R</sub> = <span className="font-mono font-bold">{mR.toFixed(3)}</span>
+                        </div>
+                      </div>
+
+                      {/* Erkenntnis Anzeige */}
+                      <div className={`p-4 rounded-lg border text-sm text-center font-medium ${Math.abs(mL - mR) < 0.05 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-slate-100 border-slate-300 text-slate-700'}`}>
+                        {Math.abs(mL - mR) < 0.05 ? 
+                          "✓ Die Steigungen nähern sich demselben Wert an (differenzierbar)." : 
+                          "Die Sekantensteigungen sind unterschiedlich! (Knick)"
+                        }
+                      </div>
+
+                    </div>
+                  </div>
+                )}
+
+                {/* --- TAB: THEORIE --- */}
+                {activeTab === 'theorie' && (
+                  <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 animate-in fade-in duration-300">
+                    <h2 className="text-2xl font-bold text-slate-800 mb-6 border-b pb-2">Was bedeutet Differenzierbarkeit?</h2>
+                    
+                    <div className="prose prose-slate max-w-none">
+                      <p className="text-lg">
+                        Eine Funktion f heißt an einer Stelle x₀ <strong>differenzierbar</strong>, wenn ihr Graph an dieser Stelle keinen "Knick" hat und auch nicht senkrecht verläuft. Man kann dort eindeutig eine <strong>Tangente</strong> anlegen.
+                      </p>
+
+                      <div className="bg-slate-50 border-l-4 border-blue-500 p-6 my-6 rounded-r-lg">
+                        <h3 className="text-xl font-bold mt-0 mb-4">Der Differenzenquotient</h3>
+                        <p>Um die Steigung in einem Punkt P(x₀ | f(x₀)) zu berechnen, wählt man einen benachbarten Punkt Q(x₀+h | f(x₀+h)). Die Steigung der Sekante durch P und Q berechnet sich mit dem Differenzenquotienten:</p>
+                        <div className="text-center text-xl font-mono bg-white p-4 rounded border border-slate-200 my-4 inline-block mx-auto">
+                          m<sub>Sekante</sub> = <span className="inline-block align-middle text-center"><span className="border-b border-slate-800 block pb-1">f(x₀ + h) - f(x₀)</span><span className="block pt-1">h</span></span>
+                        </div>
+                      </div>
+
+                      <h3 className="text-xl font-bold mt-8 mb-4">Links- und rechtsseitiger Grenzwert</h3>
+                      <p>
+                        Wir lassen nun den Punkt Q auf den Punkt P zuwandern. Das bedeutet, der Abstand h geht gegen 0. Wir müssen dabei aber zwei Richtungen unterscheiden:
+                      </p>
+                      
+                      <ul className="list-disc pl-6 space-y-4 my-4">
+                        <li>
+                          <strong>Von links (h &lt; 0):</strong> Wir nähern uns von kleineren x-Werten an. Den Grenzwert nennt man die <em>linksseitige Ableitung</em>.<br/>
+                          <code className="bg-slate-100 px-2 py-1 rounded">lim (h &#x2192; 0⁻) [f(x₀+h) - f(x₀)] / h</code>
+                        </li>
+                        <li>
+                          <strong>Von rechts (h &gt; 0):</strong> Wir nähern uns von größeren x-Werten an. Den Grenzwert nennt man die <em>rechtsseitige Ableitung</em>.<br/>
+                          <code className="bg-slate-100 px-2 py-1 rounded">lim (h &#x2192; 0⁺) [f(x₀+h) - f(x₀)] / h</code>
+                        </li>
+                      </ul>
+
+                      <div className="bg-emerald-50 border border-emerald-200 p-6 my-8 rounded-xl">
+                        <h3 className="text-xl font-bold text-emerald-900 mt-0 mb-2">Wichtiger Merksatz</h3>
+                        <p className="text-emerald-800 text-lg m-0">
+                          Eine Funktion ist an der Stelle x₀ genau dann <strong>differenzierbar</strong>, wenn der linksseitige und der rechtsseitige Grenzwert des Differenzenquotienten existieren und <strong>übereinstimmen</strong>.
+                        </p>
+                      </div>
+
+                    </div>
+                  </div>
+                )}
+
+                {/* --- TAB: AUFGABEN --- */}
+                {activeTab === 'aufgaben' && (
+                  <div className="animate-in fade-in duration-300">
+                    <p className="text-lg text-slate-600 mb-6">
+                      Hier kannst du dein Wissen testen. Versuche die Aufgaben zunächst selbst auf einem Blatt Papier zu lösen, bevor du dir den Tipp oder die Lösung ansiehst.
+                    </p>
+                    
+                    {exercises.map(ex => (
+                      <ExerciseCard key={ex.id} exercise={ex} />
+                    ))}
+                  </div>
+                )}
+
+              </div>
+            </div>
+          );
+        }
+
+        // --- RENDER ---
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<DifferentiabilityApp />);
+    </script>
+</body>
+</html>
